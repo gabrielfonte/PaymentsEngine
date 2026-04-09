@@ -2,7 +2,7 @@
 
 This is a diary to register my thoughts about the decisions made while implementing this fry engine.
 
-# 09/04 13:16 - START REASONING
+### 09/04 13:16 - START REASONING
 Before starting the implementation I read the challenge document to understand the requirements.
 
 Data is given as a CSV input, so I will have to create a parser for CSV data
@@ -26,37 +26,50 @@ Ref: https://www.datacamp.com/blog/acid-transactions
 ### Trade Off
 When using ACID transactions we are sacrificing performance in favor of consistency, but as we are dealing with money we can't accept any inconsistency.
 
-# 09/04 14:08 - END REASONING
+### 09/04 14:08 - END REASONING
+
+### 09/04 20:00 - CREATED TYPE DEFINITION
+
+Created type definition and added the reasoning for some design decisions [here](ARCHITECTURE.md).
+
+AI Prompts
+Google: 
+- IEEE DOUBLE MAX ERROR -> [Result](https://share.google/aimode/xgTtsZA7up6Lv9leA) 
+- 1.844.674.407.370.955 HOW MUCH IS THIS IN USD -> [Result](https://share.google/aimode/lA7Bt6KKJop9Q3iKa)
+
+#### Discovered:
+This number is well known in financial market because it limits the value for money in SQL Server.
 
 
 ## TRANSACTION TYPES
 
-
+```
 DEPOSIT
 ++available
 ++total
+```
 
-
-
+```
 WITHDRAW
 --available
 --total
+```
 
-
-
+```
 DISPUTE
 --available
 ++held
+```
 
-
-
+```
 RESOLVE
 --held
 ++available
+```
 
-
-
+```
 CHARGEBACK
 --held
 --total
 freeze
+```
