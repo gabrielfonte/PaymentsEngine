@@ -40,6 +40,20 @@ Google:
 #### Discovered:
 This number is well known in financial market because it limits the value for money in SQL Server.
 
+### 10/04 17:30 - STARTED IMPLEMENTATION
+
+- Created the codebase and implemented the defined types and the CSV parser
+- Added the test_data.csv file with the example data given in the challenge document
+- Used the serde and csv crates, using the types to serialize/deserialize the data
+- Implemented custom serialization/deserialization for transaction amount to handle the 4 decimal places of precision
+
+Docs consulted: 
+- [rust_decimal - crates.io](https://crates.io/crates/serde): Rust Package Registry (to handle 4 decimal places, but choose to make my own implementation due to the simplicity and avoid overhead not needed for this challenge)
+- [serde - crates.io](https://crates.io/crates/serde): Rust Package Registry: To remember some specific syntax for custom serialization/deserialization
+- [csv - docs.rs](https://docs.rs/csv/latest/csv/): Check how to use the crate to parse the input
+
+AI Prompts
+- rust unit test reader as input string -> [Result](https://share.google/aimode/dPJ1fjVcJSZ8s4qhR)
 
 ## TRANSACTION TYPES
 
