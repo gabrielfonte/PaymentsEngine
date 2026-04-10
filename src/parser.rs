@@ -3,40 +3,48 @@ use csv::ReaderBuilder;
 use std::error::Error;
 use std::io::BufRead;
 
-pub fn parse_csv<R: BufRead>(reader: R) -> Result<Vec<Transaction>, Box<dyn Error>> {
-    let mut csv_reader = ReaderBuilder::new()
-        .trim(csv::Trim::All)
-        .from_reader(reader);
+pub trait Parser {
+    fn parse<R: BufRead>(&self, reader: R) -> Result<Vec<Transaction>, Box<dyn Error>>;
+}
 
-    let mut transactions = Vec::new();
-    let mut errors = Vec::new();
+pub struct CsvParser;
 
-    for result in csv_reader.deserialize() {
-        match result {
-            Ok(transaction) => {
-                transactions.push(transaction);
-            },
-            Err(e) => {
-                errors.push(e.to_string());
+impl Parser for CsvParser {
+    fn parse<R: BufRead>(&self, reader: R) -> Result<Vec<Transaction>, Box<dyn Error>> {
+        let mut csv_reader = ReaderBuilder::new()
+            .trim(csv::Trim::All)
+            .from_reader(reader);
+
+        let mut transactions = Vec::new();
+        let mut errors = Vec::new();
+
+        for result in csv_reader.deserialize() {
+            match result {
+                Ok(transaction) => {
+                    transactions.push(transaction);
+                }
+                Err(e) => {
+                    errors.push(e.to_string());
+                }
             }
         }
-    }
 
-    if transactions.is_empty() && !errors.is_empty() {
-        return Err(Box::new(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "No valid transactions on input file."
-        )));
-    }
+        if transactions.is_empty() && !errors.is_empty() {
+            return Err(Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "No valid transactions on input file.",
+            )));
+        }
 
-    Ok(transactions)
+        Ok(transactions)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
     use crate::transaction::TransactionType;
+    use std::io::Cursor;
 
     #[test]
     fn parse_csv_sample_input_returns_ok() {
@@ -46,7 +54,7 @@ mod tests {
         deposit, 1, 3, 2.0
         withdrawal, 1, 4, 1.5
         withdrawal, 2, 5, 3.0";
-        assert_eq!(parse_csv(Cursor::new(sample_input)).is_ok(), true);
+        assert_eq!(CsvParser.parse(Cursor::new(sample_input)).is_ok(), true);
     }
 
     #[test]
@@ -57,7 +65,7 @@ mod tests {
         deposit, 1, 3,
         withdrawal, 1, 4,
         withdrawal, 2, 5";
-        assert_eq!(parse_csv(Cursor::new(invalid_input)).is_err(), true);
+        assert_eq!(CsvParser.parse(Cursor::new(invalid_input)).is_err(), true);
     }
 
     #[test]
@@ -100,7 +108,10 @@ mod tests {
                 amount: 30000, // Input is 3.0, but representation is 30_000
             },
         ];
-        assert_eq!(parse_csv(Cursor::new(sample_input)).unwrap(), expected_transactions);
+        assert_eq!(
+            CsvParser.parse(Cursor::new(sample_input)).unwrap(),
+            expected_transactions
+        );
     }
 
     #[test]
@@ -138,6 +149,6 @@ mod tests {
                 amount: 30000, // Input is 3.0, but representation is 30_000
             },
         ];
-        assert_eq!(parse_csv(Cursor::new(mixed_input)).is_ok(), true);
+        assert_eq!(CsvParser.parse(Cursor::new(mixed_input)).is_ok(), true);
     }
 }
