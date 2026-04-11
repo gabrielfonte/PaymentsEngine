@@ -2,11 +2,25 @@ use crate::utils;
 use std::error::Error;
 use std::fmt::Display;
 use std::io::ErrorKind;
+use log::debug;
 
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct Account {
     pub client: u16,
+    #[serde(
+        deserialize_with = "utils::deserialize_float_str_to_int",
+        serialize_with = "utils::serialize_int_to_float_str"
+    )]
     pub available: i64,
+    #[serde(
+        deserialize_with = "utils::deserialize_float_str_to_int",
+        serialize_with = "utils::serialize_int_to_float_str"
+    )]
     pub held: i64,
+    #[serde(
+        deserialize_with = "utils::deserialize_float_str_to_int",
+        serialize_with = "utils::serialize_int_to_float_str"
+    )]
     pub total: i64,
     pub locked: bool,
 }
@@ -32,6 +46,7 @@ impl Account {
 
         self.available += amount;
         self.total += amount;
+        debug!("Deposit processed: {}", self.to_string());
         Ok(())
     }
 
@@ -52,6 +67,7 @@ impl Account {
 
         self.available -= amount;
         self.total -= amount;
+        debug!("Withdrawal processed: {}", self.to_string());
         Ok(())
     }
 
@@ -72,6 +88,7 @@ impl Account {
 
         self.available -= amount;
         self.held += amount;
+        debug!("Dispute processed: {}", self.to_string());
         Ok(())
     }
 
@@ -92,6 +109,7 @@ impl Account {
 
         self.held -= amount;
         self.available += amount;
+        debug!("Resolve processed: {}", self.to_string());
         Ok(())
     }
 
@@ -113,6 +131,7 @@ impl Account {
         self.held -= amount;
         self.total -= amount;
         self.locked = true;
+        debug!("Chargeback processed: {}", self.to_string());
         Ok(())
     }
 }
