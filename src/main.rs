@@ -4,14 +4,14 @@ use std::{io, process};
 mod account;
 mod parser;
 mod transaction;
-mod engine;
+mod utils;
 
 fn main() {
     match CsvParser.parse(io::stdin().lock()) {
         Ok(transactions) => {
             for transaction in transactions {
                 println!("{}", transaction);
-            };
+            }
         }
         Err(e) => {
             eprintln!("Error parsing CSV: {}", e);
