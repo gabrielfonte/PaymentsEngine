@@ -1,8 +1,8 @@
 use crate::utils;
+use log::debug;
 use std::error::Error;
 use std::fmt::Display;
 use std::io::ErrorKind;
-use log::debug;
 
 #[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct Account {

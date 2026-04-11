@@ -35,7 +35,7 @@ impl<P: Parser, R: BufRead> Engine<P, R> {
     }
 }
 
-impl<P: Parser, R: BufRead> Transactional for Engine<P,R> {
+impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
     fn process_transactions(&mut self) {
         match self.parser.parse(Box::new(&mut self.reader)) {
             Ok(transactions) => {

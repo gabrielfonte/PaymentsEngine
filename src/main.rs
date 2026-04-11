@@ -1,12 +1,12 @@
 use crate::account::Account;
 use crate::engine::{Engine, Transactional};
 use crate::parser::CsvParser;
+use log::error;
 use std::collections::HashMap;
 use std::env;
 use std::fs::File;
 use std::io::BufReader;
 use std::process::exit;
-use log::error;
 
 mod account;
 mod engine;

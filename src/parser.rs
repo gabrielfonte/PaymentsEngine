@@ -1,9 +1,9 @@
 use crate::account::Account;
 use crate::transaction::Transaction;
 use csv::ReaderBuilder;
+use log::error;
 use std::error::Error;
 use std::io::{BufRead, Write};
-use log::error;
 
 pub trait Parser {
     fn parse<R: BufRead>(&self, reader: R) -> Result<Vec<Transaction>, Box<dyn Error>>;
