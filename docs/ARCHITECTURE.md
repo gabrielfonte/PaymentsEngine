@@ -64,3 +64,19 @@ pub struct Transaction {
     pub amount: i64
 }
 ```
+
+## 2. Code Structure
+
+The code follows a simple structure with a main file that assembles all the modules together and the following modules:
+- `account`: contains concrete implementation of `Account` struct and its methods/helpers
+- `transaction`: contains concrete implementation of `Transaction` struct and its methods/helpers
+- `engine`: contains the implementation of the `Engine` struct that processes the transactions and updates the accounts accordingly
+- `parser`: contains the implementation of the CSV parser that reads the input data and converts it into `Transaction` structs
+- `utils`: contains some utility functions that can be used across the project, such as serialization/deserialization functions
+
+## 3. Conclusion
+
+This architecture is a simple start to implement the payments engine, but there still improvements that can be made,
+for instance we can use asynchronous strategies to process transactions in parallel. I did not add it now because It adds
+complexity that we have to think about how to handle correctly with concurrency, such as using locks and atomic operations to
+be able to be thread safe. Additionally, we can also add a database to store the accounts and transactions, but for now we will keep it simple and use in-memory data structures.

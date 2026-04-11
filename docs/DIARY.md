@@ -40,7 +40,7 @@ Google:
 #### Discovered:
 This number is well known in financial market because it limits the value for money in SQL Server.
 
-### 10/04 17:30 - STARTED IMPLEMENTATION
+### 10/04 17:30 - IMPLEMENTED PARSER
 
 - Created the codebase and implemented the defined types and the CSV parser
 - Added the test_data.csv file with the example data given in the challenge document
@@ -54,6 +54,33 @@ Docs consulted:
 
 AI Prompts
 - rust unit test reader as input string -> [Result](https://share.google/aimode/dPJ1fjVcJSZ8s4qhR)
+
+### 10/04 21:53 - IMPLEMENTED ACCOUNT
+
+- Create impl for account, with methods to handle each transaction type
+- Reused the same code from serialization/deserialization to implement the methods so serde can use it on account also
+- Implemented display for account to be able to print the output in the required format
+- Added unit tests for all the accounts methods verifying the correct behavior
+
+### 10/04 22:30 - IMPLEMENTED ENGINE
+
+- Implemented the engine mod, using the already created modules
+- Added an "unparse" operation to the parser
+- Added missing serde functions to account
+- Created more UTs
+
+### Assumptions
+- Transactions already in dispute ignores next dispute operation for same transaction id
+- Only deposit transactions can be disputed as withdrawal does not add funds to the account
+- Resolve and Chargeback only applies to transactions in dispute
+
+### 11/04 8h30 - TESTING
+- Added test dataset with all the transaction types and edge cases
+- Verified the output is correct for all the test cases
+
+I would like to implement ACID transactions, but I don't have much time left and I think the current implementation is good enough for the challenge, so I will not implement it for now. 
+If I had more time I would implement it using sqlite as mentioned in the reasoning section.
+
 
 ## TRANSACTION TYPES
 

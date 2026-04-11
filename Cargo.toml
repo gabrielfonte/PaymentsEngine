@@ -8,3 +8,10 @@ csv = "1.4.0"
 env = "1.0.1"
 log = "0.4.29"
 serde = { version = "1.0.228", features = ["derive"] }
+
+[workspace]
+members = [
+    ".",
+    "data/DataGenerator",
+    "data/DataValidator",
+]
