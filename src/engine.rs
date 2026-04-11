@@ -1,29 +1,33 @@
 use crate::account::Account;
 use crate::parser::Parser;
 use crate::transaction::Transaction;
-use log::{debug, error, info};
+use log::{debug, error};
 use std::collections::{HashMap, HashSet};
+use std::io::BufRead;
 
 pub trait Transactional {
     fn process_transactions(&mut self);
     fn output_accounts(&self);
 }
 
-pub struct Engine<P: Parser> {
+pub struct Engine<P: Parser, R: BufRead> {
     parser: P,
+    reader: R,
     accounts: HashMap<u16, Account>,
     transactions: HashMap<u64, Transaction>,
     transactions_in_dispute: HashSet<u64>,
 }
 
-impl<P: Parser> Engine<P> {
+impl<P: Parser, R: BufRead> Engine<P, R> {
     pub fn new(
         parser: P,
+        reader: R,
         accounts: HashMap<u16, Account>,
         transactions: HashMap<u64, Transaction>,
     ) -> Self {
         Engine {
             parser,
+            reader,
             accounts,
             transactions,
             transactions_in_dispute: HashSet::new(),
@@ -31,11 +35,9 @@ impl<P: Parser> Engine<P> {
     }
 }
 
-impl<P: Parser> Transactional for Engine<P> {
+impl<P: Parser, R: BufRead> Transactional for Engine<P,R> {
     fn process_transactions(&mut self) {
-        let mut io_lock = std::io::stdin().lock();
-
-        match self.parser.parse(Box::new(&mut io_lock)) {
+        match self.parser.parse(Box::new(&mut self.reader)) {
             Ok(transactions) => {
                 transactions.iter().for_each(|transaction| {
                     let account = self.accounts.entry(transaction.client).or_insert(Account::new(transaction.client));
