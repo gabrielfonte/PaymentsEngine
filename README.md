@@ -11,7 +11,7 @@ During the implementation I have taken some notes about design decisions:
 To run the project, you can use the following command:
 
 ```bash
-cargo run -- cargo run -- input_file > output_file
+cargo run -- input_file > output_file
 ```
 
 Where `input_file` is the path to the CSV file containing the transactions, and `output_file` is the path where you want to save the output.
