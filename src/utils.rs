@@ -1,16 +1,46 @@
 use serde::{Deserialize, Deserializer, Serializer, de};
 
+const MONEY_SCALE: i64 = 10_000;
+
+fn parse_money(value: &str) -> Result<i64, String> {
+    let (whole, fractional) = match value.split_once('.') {
+        Some((whole, fractional)) if !fractional.contains('.') => (whole, fractional),
+        Some(_) => return Err(format!("invalid monetary amount: {value}")),
+        None => (value, ""),
+    };
+
+    if whole.is_empty()
+        || !whole.bytes().all(|byte| byte.is_ascii_digit())
+        || !fractional.bytes().all(|byte| byte.is_ascii_digit())
+        || fractional.len() > 4
+    {
+        return Err(format!("invalid monetary amount: {value}"));
+    }
+
+    let whole = whole
+        .parse::<i64>()
+        .map_err(|_| format!("monetary amount is out of range: {value}"))?;
+    let fraction = if fractional.is_empty() {
+        0
+    } else {
+        let padded = format!("{fractional:0<4}");
+        padded
+            .parse::<i64>()
+            .map_err(|_| format!("invalid monetary amount: {value}"))?
+    };
+
+    whole
+        .checked_mul(MONEY_SCALE)
+        .and_then(|whole| whole.checked_add(fraction))
+        .ok_or_else(|| format!("monetary amount is out of range: {value}"))
+}
+
 pub fn deserialize_float_str_to_int<'de, D>(deserializer: D) -> Result<i64, D::Error>
 where
     D: Deserializer<'de>,
 {
     let s: &str = Deserialize::deserialize(deserializer)?;
-    let parts: Vec<&str> = s.split('.').collect();
-    let integer: i64 = parts[0].parse().map_err(de::Error::custom)?;
-    let decimal_str = parts.get(1).unwrap_or(&"0");
-    let decimal_raw = format!("{:0<4}", decimal_str);
-    let decimal_part: i64 = decimal_raw[..4].parse().map_err(de::Error::custom)?;
-    Ok(integer * 10_000 + decimal_part)
+    parse_money(s).map_err(de::Error::custom)
 }
 
 pub fn deserialize_float_str_to_optional_int<'de, D>(
@@ -24,12 +54,7 @@ where
         if s == "None" || s.is_empty() {
             return Ok(None);
         }
-        let parts: Vec<&str> = s.split('.').collect();
-        let integer: i64 = parts[0].parse().map_err(de::Error::custom)?;
-        let decimal_str = parts.get(1).unwrap_or(&"0");
-        let decimal_raw = format!("{:0<4}", decimal_str);
-        let decimal_part: i64 = decimal_raw[..4].parse().map_err(de::Error::custom)?;
-        Ok(Some(integer * 10_000 + decimal_part))
+        parse_money(s).map(Some).map_err(de::Error::custom)
     } else {
         Ok(None)
     }

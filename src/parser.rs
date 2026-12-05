@@ -1,7 +1,6 @@
 use crate::account::Account;
 use crate::transaction::Transaction;
 use csv::ReaderBuilder;
-use log::error;
 use std::error::Error;
 use std::io::{BufRead, Write};
 
@@ -28,16 +27,15 @@ impl Parser for CsvParser {
                     transactions.push(transaction);
                 }
                 Err(e) => {
-                    error!("Error parsing transaction: {}", e);
                     errors.push(e.to_string());
                 }
             }
         }
 
-        if transactions.is_empty() && !errors.is_empty() {
+        if !errors.is_empty() {
             return Err(Box::new(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
-                "No valid transactions on input file.",
+                format!("Invalid CSV row(s): {}", errors.join("; ")),
             )));
         }
 
@@ -45,7 +43,10 @@ impl Parser for CsvParser {
     }
 
     fn unparse<W: Write>(&self, writer: W, accounts: &[Account]) -> Result<(), Box<dyn Error>> {
-        let mut csv_writer = csv::Writer::from_writer(writer);
+        let mut csv_writer = csv::WriterBuilder::new()
+            .has_headers(false)
+            .from_writer(writer);
+        csv_writer.write_record(["client", "available", "held", "total", "locked"])?;
         for account in accounts {
             csv_writer.serialize(account)?;
         }
@@ -143,43 +144,22 @@ mod tests {
     }
 
     #[test]
-    fn parse_mixed_valid_and_invalid_inputs_returns_expected_transactions() {
+    fn parse_mixed_valid_and_invalid_inputs_returns_error() {
         let mixed_input = "type, client, tx, amount
         deposit, 1, 1, 1.0
         deposit, 2, 2, 2.0
         deposit, 1,
         withdrawal, 1, 4,
         withdrawal, 2, 5, 3.0";
-        let expected_transactions = vec![
-            Transaction {
-                tx_type: TransactionType::Deposit,
-                client: 1,
-                tx: 1,
-                amount: Some(10_000), // Input is 1.0, but representation is 10_000
-            },
-            Transaction {
-                tx_type: TransactionType::Deposit,
-                client: 2,
-                tx: 2,
-                amount: Some(20_000), // Input is 2.0, but representation is 20_000
-            },
-            Transaction {
-                tx_type: TransactionType::Withdrawal,
-                client: 1,
-                tx: 4,
-                amount: None, // Input is empty, so amount is None, we need to handle this case in engine when processing the transaction
-            },
-            Transaction {
-                tx_type: TransactionType::Withdrawal,
-                client: 2,
-                tx: 5,
-                amount: Some(30_000), // Input is 3.0, but representation is 30_000
-            },
-        ];
-        assert_eq!(
-            CsvParser.parse(Cursor::new(mixed_input)).unwrap(),
-            expected_transactions
-        );
+        assert!(CsvParser.parse(Cursor::new(mixed_input)).is_err());
+    }
+
+    #[test]
+    fn parse_rejects_negative_and_overprecision_amounts() {
+        for amount in ["-1.0", "1.00001"] {
+            let input = format!("type,client,tx,amount\ndeposit,1,1,{amount}");
+            assert!(CsvParser.parse(Cursor::new(input)).is_err());
+        }
     }
 
     #[test]
@@ -231,10 +211,13 @@ mod tests {
     }
 
     #[test]
-    fn unparse_accounts_with_no_data_returns_empty() {
+    fn unparse_accounts_with_no_data_still_writes_header() {
         let accounts = Vec::new();
         let mut output = Vec::new();
         CsvParser.unparse(&mut output, &accounts[..]).unwrap();
-        assert_eq!(String::from_utf8(output).unwrap(), "");
+        assert_eq!(
+            String::from_utf8(output).unwrap(),
+            "client,available,held,total,locked\n"
+        );
     }
 }

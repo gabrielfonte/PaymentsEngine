@@ -1,9 +1,9 @@
 use crate::account::Account;
 use crate::engine::{Engine, Transactional};
 use crate::parser::CsvParser;
-use log::error;
 use std::collections::HashMap;
 use std::env;
+use std::error::Error;
 use std::fs::File;
 use std::io::BufReader;
 use std::process::exit;
@@ -15,19 +15,34 @@ mod transaction;
 mod utils;
 
 fn main() {
-    let args: Vec<String> = env::args().collect();
-    if args.len() < 2 {
-        error!("Error: No input file provided. Please provide a CSV file as an argument.");
-        exit(1)
+    if let Err(error) = run() {
+        eprintln!("Error: {error}");
+        exit(1);
     }
+}
 
+fn run() -> Result<(), Box<dyn Error>> {
+    let mut args = env::args().skip(1);
+    let input_path = args.next().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Usage: PaymentsEngine <input.csv>",
+        )
+    })?;
+    if args.next().is_some() {
+        return Err(Box::new(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Usage: PaymentsEngine <input.csv>",
+        )));
+    }
     let parser = CsvParser;
-    let file = File::open(&args[1]).expect("Error opening file, check if path is correct.");
+    let file = File::open(input_path)?;
     let reader = BufReader::new(file);
     let accounts: HashMap<u16, Account> = HashMap::new();
     let transactions: HashMap<u64, transaction::Transaction> = HashMap::new();
     let mut engine = Engine::new(parser, reader, accounts, transactions);
 
-    engine.process_transactions();
-    engine.output_accounts();
+    engine.process_transactions()?;
+    engine.output_accounts()?;
+    Ok(())
 }

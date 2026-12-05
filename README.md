@@ -1,33 +1,23 @@
 # Payments Engine
 
-This is a simple payments engine that processes transactions from a CSV file and outputs the account states to stdout.
+A Rust command-line application that processes deposit, withdrawal, dispute, resolve, and chargeback transactions from CSV and writes account balances as CSV.
 
-During the implementation I have taken some notes about design decisions:
-- Take a look at the [DIARY](./docs/DIARY.md) file for more details about the reasoning
-- Take a look at the [ARCHITECTURE](./docs/ARCHITECTURE.md) file for more details about the architecture of the project
-
-## Usage
-
-To run the project, you can use the following command:
+## Run
 
 ```bash
-cargo run -- input_file > output_file
+cargo run -- path/to/transactions.csv > accounts.csv
 ```
 
-Where `input_file` is the path to the CSV file containing the transactions, and `output_file` is the path where you want to save the output.
-If not provided stdout will be used.
+The input CSV must have `type,client,tx,amount` columns. Dispute, resolve, and chargeback rows have an empty `amount`. Currency amounts support up to four decimal places; malformed rows and unsupported precision fail the input instead of producing partial output. Invalid transaction operations are reported to stderr and skipped.
 
-## Testing
+## Design
 
-To run the unit tests, you can use the following command:
+The implementation separates CSV parsing, transaction representation, account balance rules, and sequential transaction processing. It uses fixed-point integer money, validates transaction ownership for dispute operations, retains only successful transactions in history, and emits deterministic client-sorted output.
+
+See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for invariants, tradeoffs, and scaling considerations.
+
+## Tests
 
 ```bash
 cargo test
-```
-And for the dataset validation tests you can use the following command:
-
-```bash
-cargo run -p DataGenerator > data/generated_dataset.csv && \
-cargo run -p PaymentsEngine -- data/generated_dataset.csv > output.csv && \
-cargo run -p DataValidator < output.csv
 ```

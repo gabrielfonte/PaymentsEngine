@@ -37,26 +37,23 @@ impl Account {
     }
 
     pub fn deposit(&mut self, amount: i64) -> Result<(), Box<dyn Error>> {
-        if self.locked {
-            return Err(Box::new(std::io::Error::new(
-                ErrorKind::PermissionDenied,
-                "Account locked.",
-            )));
-        }
-
-        self.available += amount;
-        self.total += amount;
+        self.ensure_operable(amount)?;
+        let available = self
+            .available
+            .checked_add(amount)
+            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Available balance overflow."))?;
+        let total = self
+            .total
+            .checked_add(amount)
+            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Total balance overflow."))?;
+        self.available = available;
+        self.total = total;
         debug!("Deposit processed: {}", self.to_string());
         Ok(())
     }
 
     pub fn withdrawal(&mut self, amount: i64) -> Result<(), Box<dyn Error>> {
-        if self.locked {
-            return Err(Box::new(std::io::Error::new(
-                ErrorKind::PermissionDenied,
-                "Account locked.",
-            )));
-        }
+        self.ensure_operable(amount)?;
 
         if self.available < amount {
             return Err(Box::new(std::io::Error::new(
@@ -65,19 +62,22 @@ impl Account {
             )));
         }
 
-        self.available -= amount;
-        self.total -= amount;
+        let available = self
+            .available
+            .checked_sub(amount)
+            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Available balance underflow."))?;
+        let total = self
+            .total
+            .checked_sub(amount)
+            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Total balance underflow."))?;
+        self.available = available;
+        self.total = total;
         debug!("Withdrawal processed: {}", self.to_string());
         Ok(())
     }
 
     pub fn dispute(&mut self, amount: i64) -> Result<(), Box<dyn Error>> {
-        if self.locked {
-            return Err(Box::new(std::io::Error::new(
-                ErrorKind::PermissionDenied,
-                "Account locked.",
-            )));
-        }
+        self.ensure_operable(amount)?;
 
         if self.available < amount {
             return Err(Box::new(std::io::Error::new(
@@ -86,19 +86,22 @@ impl Account {
             )));
         }
 
-        self.available -= amount;
-        self.held += amount;
+        let available = self
+            .available
+            .checked_sub(amount)
+            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Available balance underflow."))?;
+        let held = self
+            .held
+            .checked_add(amount)
+            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Held balance overflow."))?;
+        self.available = available;
+        self.held = held;
         debug!("Dispute processed: {}", self.to_string());
         Ok(())
     }
 
     pub fn resolve(&mut self, amount: i64) -> Result<(), Box<dyn Error>> {
-        if self.locked {
-            return Err(Box::new(std::io::Error::new(
-                ErrorKind::PermissionDenied,
-                "Account locked.",
-            )));
-        }
+        self.ensure_operable(amount)?;
 
         if self.held < amount {
             return Err(Box::new(std::io::Error::new(
@@ -107,19 +110,22 @@ impl Account {
             )));
         }
 
-        self.held -= amount;
-        self.available += amount;
+        let held = self
+            .held
+            .checked_sub(amount)
+            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Held balance underflow."))?;
+        let available = self
+            .available
+            .checked_add(amount)
+            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Available balance overflow."))?;
+        self.held = held;
+        self.available = available;
         debug!("Resolve processed: {}", self.to_string());
         Ok(())
     }
 
     pub fn chargeback(&mut self, amount: i64) -> Result<(), Box<dyn Error>> {
-        if self.locked {
-            return Err(Box::new(std::io::Error::new(
-                ErrorKind::PermissionDenied,
-                "Account locked.",
-            )));
-        }
+        self.ensure_operable(amount)?;
 
         if self.held < amount {
             return Err(Box::new(std::io::Error::new(
@@ -128,10 +134,36 @@ impl Account {
             )));
         }
 
-        self.held -= amount;
-        self.total -= amount;
+        let held = self
+            .held
+            .checked_sub(amount)
+            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Held balance underflow."))?;
+        let total = self
+            .total
+            .checked_sub(amount)
+            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Total balance underflow."))?;
+        self.held = held;
+        self.total = total;
         self.locked = true;
         debug!("Chargeback processed: {}", self.to_string());
+        Ok(())
+    }
+
+    fn ensure_operable(&self, amount: i64) -> Result<(), Box<dyn Error>> {
+        if self.locked {
+            return Err(Box::new(std::io::Error::new(
+                ErrorKind::PermissionDenied,
+                "Account locked.",
+            )));
+        }
+
+        if amount <= 0 {
+            return Err(Box::new(std::io::Error::new(
+                ErrorKind::InvalidInput,
+                "Amount must be greater than zero.",
+            )));
+        }
+
         Ok(())
     }
 }
@@ -210,5 +242,27 @@ mod tests {
         assert_eq!(account.held, 0);
         assert_eq!(account.total, 80_000); // 80_000 units -> equivalent to 8.0 in float
         assert_eq!(account.locked, true);
+    }
+
+    #[test]
+    fn negative_amount_is_rejected_without_changing_balances() {
+        let mut account = Account::new(1);
+        assert!(account.deposit(-1).is_err());
+        assert_eq!(account.available, 0);
+        assert_eq!(account.total, 0);
+    }
+
+    #[test]
+    fn overflowing_deposit_is_rejected_atomically() {
+        let mut account = Account {
+            client: 1,
+            available: i64::MAX,
+            held: 0,
+            total: i64::MAX,
+            locked: false,
+        };
+        assert!(account.deposit(1).is_err());
+        assert_eq!(account.available, i64::MAX);
+        assert_eq!(account.total, i64::MAX);
     }
 }

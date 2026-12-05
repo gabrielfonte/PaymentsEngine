@@ -1,82 +1,38 @@
 # Architecture
 
-## 1. Type Definition
+## Responsibilities
 
-### Input Data
-Input data has the following format:
-```csv
-type, client, tx, amount
-deposit, 1, 1, 1.0
-deposit, 2, 2, 2.0
-deposit, 1, 3, 2.0
-withdrawal, 1, 4, 1.5
-withdrawal, 2, 5, 3.0
-```
+- `parser` converts CSV rows to typed transactions and serializes account snapshots.
+- `transaction` defines transaction types and their input representation.
+- `account` owns balance transitions and enforces account-level rules.
+- `engine` applies transactions in input order, retains the transaction history needed by disputes, and writes accounts in client-ID order.
+- `utils` converts decimal currency strings to fixed-point minor units without floating-point arithmetic.
+- `main` handles command-line arguments, file access, and process-level errors.
 
-### Output Data
-Output data has the following format:
-```csv
-client, available, held, total, locked
-1, 1.5, 0.0, 1.5, false
-2, 1.5, 0.0, 2.0, false
-```
+## Money and identifiers
 
-### Account
-```rust
-pub struct Account {
-    pub client: u16, // Given we can use u16 ids
-    pub available: i64, // Well, it is a lot of money (922 trillion) to be inflation proof ;)
-    pub held: i64, 
-    pub total: i64,
-    pub locked: bool
-}
-```
+Amounts are represented as signed 64-bit integers scaled by 10,000. For example, `12.3456` is stored as `123456`. CSV amounts with more than four decimal places, negative values, malformed digits, or values outside the representable range are rejected. Account operations additionally require a strictly positive amount and use checked arithmetic.
 
-Note: why not use float to store money? float values follows the IEEE 754 standard, using f32 would lose a lot of precision and
-using f64 would loss less precision, but still lose some. Additionally, using integer types makes the calculus happen on CPU register instead of specialized FPU. 
+Client IDs are `u16`, and transaction IDs are `u64`. Transaction IDs are unique across the input, not per client.
 
-#### Handling 4 decimal places of precision
+## Transaction invariants
 
-To handle 4 decimal places of precision, we can convert it to the output format at the very end when needed.
+- Deposits and withdrawals require an amount and a previously unused transaction ID.
+- A transaction is recorded only after its account operation succeeds.
+- Disputes, resolves, and chargebacks must reference an existing deposit owned by the same client.
+- A transaction can enter dispute only once. Resolve and chargeback require an active dispute.
+- A successful chargeback removes the disputed amount from total and locks the client account. No later balance operation is accepted for a locked account.
+- Failed transaction operations are reported to stderr and do not update account or dispute state.
+- Invalid CSV rows fail the input rather than allowing a partially processed file.
 
-E.g: to represent 1000 USD, we would save the value 1000**0000**, the last four digits represents the decimal places.
-When converting to output format we just apply a fmt to transform this 10000000 in 1000.0000 so we will have 4 decimal places of precision without errors.
+The account invariant is `total = available + held`. A dispute moves funds from available to held without changing total; resolving reverses that move; a chargeback removes held funds from total.
 
-### Transaction
+## Processing and scaling
 
-#### Transaction Types
-```rust
-pub enum TransactionType {
-    Deposit,
-    Withdrawal,
-    Dispute,
-    Resolve,
-    Chargeback
-}
-```
+Transactions are applied sequentially because dispute, resolve, and chargeback operations depend on prior transaction state. Account state and transaction history are currently held in memory; this is appropriate for the exercise, but makes memory use proportional to the input history. A production service would need durable transaction/account storage, idempotency across restarts, audit records, and an explicit retention strategy before changing this processing model.
 
-#### Transaction
-```rust
-pub struct Transaction {
-    pub tx_type: TransactionType,
-    pub client: u16,
-    pub tx: u64, // Not given so I am using u64 because I don't know how many transactions are processed
-    pub amount: i64
-}
-```
+The current engine parses the full CSV before applying transactions. For larger inputs, the parser boundary can be changed to yield rows incrementally while preserving the same ordered state transitions. Parallelizing transactions without partitioning and ordering guarantees would be incorrect.
 
-## 2. Code Structure
+## Output
 
-The code follows a simple structure with a main file that assembles all the modules together and the following modules:
-- `account`: contains concrete implementation of `Account` struct and its methods/helpers
-- `transaction`: contains concrete implementation of `Transaction` struct and its methods/helpers
-- `engine`: contains the implementation of the `Engine` struct that processes the transactions and updates the accounts accordingly
-- `parser`: contains the implementation of the CSV parser that reads the input data and converts it into `Transaction` structs
-- `utils`: contains some utility functions that can be used across the project, such as serialization/deserialization functions
-
-## 3. Conclusion
-
-This architecture is a simple start to implement the payments engine, but there still improvements that can be made,
-for instance we can use asynchronous strategies to process transactions in parallel. I did not add it now because It adds
-complexity that we have to think about how to handle correctly with concurrency, such as using locks and atomic operations to
-be able to be thread safe. Additionally, we can also add a database to store the accounts and transactions, but for now we will keep it simple and use in-memory data structures.
+The engine emits a CSV header even when there are no accounts. Account rows are always sorted by client ID so output is reproducible.
