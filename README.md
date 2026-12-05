@@ -31,12 +31,3 @@ cargo run -p DataGenerator > data/generated_dataset.csv && \
 cargo run -p PaymentsEngine -- data/generated_dataset.csv > output.csv && \
 cargo run -p DataValidator < output.csv
 ```
-
-## Declaration of AI Usage
-I have used AI for the following specific tasks:
-- Implement data generator and data validator
-- Research about handling money in programming languages and the precision issues related to it
-- General Questions asked on Google, but it returns AI generated answers
-- I have not used AI for the implementation of the main logic of the project
-- I have also used the free Github Copilot version already configured in my IDE (which is an AI tool) to help me with some code suggestions (autocomplete, mainly during unit tests implementation)
-- I have not used any other advanced reasoning model such as AI Agents, advanced models or paid models
