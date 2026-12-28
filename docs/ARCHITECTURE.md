@@ -2,7 +2,7 @@
 
 ## Responsibilities
 
-- `parser` converts CSV rows to typed transactions and serializes account snapshots.
+- `parser` converts CSV rows to typed transactions one at a time and serializes account snapshots.
 - `transaction` defines transaction types and their input representation.
 - `account` owns balance transitions and enforces account-level rules.
 - `engine` applies transactions in input order, retains the transaction history needed by disputes, and writes accounts in client-ID order.
@@ -29,9 +29,9 @@ The account invariant is `total = available + held`. A dispute moves funds from 
 
 ## Processing and scaling
 
-Transactions are applied sequentially because dispute, resolve, and chargeback operations depend on prior transaction state. Account state and transaction history are currently held in memory; this is appropriate for the exercise, but makes memory use proportional to the input history. A production service would need durable transaction/account storage, idempotency across restarts, audit records, and an explicit retention strategy before changing this processing model.
+Transactions are parsed and applied one at a time in input order because dispute, resolve, and chargeback operations depend on prior transaction state. This keeps parsed-input memory bounded; account state and transaction history are still held in memory, so total memory use grows with the number of clients and transactions. A production service would need durable transaction/account storage, idempotency across restarts, audit records, and an explicit retention strategy before changing this processing model.
 
-The current engine parses the full CSV before applying transactions. For larger inputs, the parser boundary can be changed to yield rows incrementally while preserving the same ordered state transitions. Parallelizing transactions without partitioning and ordering guarantees would be incorrect.
+Malformed input stops processing and prevents account output from being written. Parallelizing transactions without partitioning and ordering guarantees would be incorrect.
 
 ## Output
 

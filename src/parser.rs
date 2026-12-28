@@ -5,41 +5,40 @@ use std::error::Error;
 use std::io::{BufRead, Write};
 
 pub trait Parser {
-    fn parse<R: BufRead>(&self, reader: R) -> Result<Vec<Transaction>, Box<dyn Error>>;
+    fn parse<R: BufRead, F: FnMut(Transaction)>(
+        &self,
+        reader: R,
+        process_transaction: F,
+    ) -> Result<(), Box<dyn Error>>;
     fn unparse<W: Write>(&self, writer: W, accounts: &[Account]) -> Result<(), Box<dyn Error>>;
 }
 
 pub struct CsvParser;
 
 impl Parser for CsvParser {
-    fn parse<R: BufRead>(&self, reader: R) -> Result<Vec<Transaction>, Box<dyn Error>> {
+    fn parse<R: BufRead, F: FnMut(Transaction)>(
+        &self,
+        reader: R,
+        mut process_transaction: F,
+    ) -> Result<(), Box<dyn Error>> {
         let mut csv_reader = ReaderBuilder::new()
             .flexible(false)
             .trim(csv::Trim::All)
             .from_reader(reader);
 
-        let mut transactions = Vec::new();
-        let mut errors = Vec::new();
-
         for result in csv_reader.deserialize() {
             match result {
-                Ok(transaction) => {
-                    transactions.push(transaction);
-                }
-                Err(e) => {
-                    errors.push(e.to_string());
+                Ok(transaction) => process_transaction(transaction),
+                Err(error) => {
+                    return Err(Box::new(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        format!("Invalid CSV row: {error}"),
+                    )));
                 }
             }
         }
 
-        if !errors.is_empty() {
-            return Err(Box::new(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                format!("Invalid CSV row(s): {}", errors.join("; ")),
-            )));
-        }
-
-        Ok(transactions)
+        Ok(())
     }
 
     fn unparse<W: Write>(&self, writer: W, accounts: &[Account]) -> Result<(), Box<dyn Error>> {
@@ -61,6 +60,14 @@ mod tests {
     use crate::transaction::TransactionType;
     use std::io::Cursor;
 
+    fn parse_transactions(input: &str) -> Result<Vec<Transaction>, Box<dyn Error>> {
+        let mut transactions = Vec::new();
+        CsvParser.parse(Cursor::new(input), |transaction| {
+            transactions.push(transaction)
+        })?;
+        Ok(transactions)
+    }
+
     #[test]
     fn parse_csv_sample_input_returns_ok() {
         let sample_input = "type, client, tx, amount
@@ -69,7 +76,7 @@ mod tests {
         deposit, 1, 3, 2.0
         withdrawal, 1, 4, 1.5
         withdrawal, 2, 5, 3.0";
-        assert!(CsvParser.parse(Cursor::new(sample_input)).is_ok());
+        assert!(parse_transactions(sample_input).is_ok());
     }
 
     #[test]
@@ -80,7 +87,7 @@ mod tests {
         deposit, 1, 3,
         withdrawal, 1, 4,
         withdrawal, 2, 5";
-        assert!(CsvParser.parse(Cursor::new(invalid_input)).is_err());
+        assert!(parse_transactions(invalid_input).is_err());
     }
 
     #[test]
@@ -138,7 +145,7 @@ mod tests {
             },
         ];
         assert_eq!(
-            CsvParser.parse(Cursor::new(sample_input)).unwrap(),
+            parse_transactions(sample_input).unwrap(),
             expected_transactions
         );
     }
@@ -151,22 +158,34 @@ mod tests {
         deposit, 1,
         withdrawal, 1, 4,
         withdrawal, 2, 5, 3.0";
-        assert!(CsvParser.parse(Cursor::new(mixed_input)).is_err());
+        assert!(parse_transactions(mixed_input).is_err());
     }
 
     #[test]
     fn parse_rejects_negative_and_overprecision_amounts() {
         for amount in ["-1.0", "1.00001"] {
             let input = format!("type,client,tx,amount\ndeposit,1,1,{amount}");
-            assert!(CsvParser.parse(Cursor::new(input)).is_err());
+            assert!(parse_transactions(&input).is_err());
         }
     }
 
     #[test]
     fn parse_accepts_unknown_transaction_for_engine_to_skip() {
         let input = "type,client,tx,amount\nunknown,1,1,1.0";
-        let transactions = CsvParser.parse(Cursor::new(input)).unwrap();
+        let transactions = parse_transactions(input).unwrap();
         assert_eq!(transactions[0].tx_type, TransactionType::Unknown);
+    }
+
+    #[test]
+    fn parse_processes_rows_incrementally_before_later_invalid_row() {
+        let input = "type,client,tx,amount\ndeposit,1,1,1.0\ninvalid,row";
+        let mut processed = Vec::new();
+        let result = CsvParser.parse(Cursor::new(input), |transaction| {
+            processed.push(transaction.tx)
+        });
+
+        assert!(result.is_err());
+        assert_eq!(processed, vec![1]);
     }
 
     #[test]

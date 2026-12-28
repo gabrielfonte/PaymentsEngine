@@ -46,15 +46,22 @@ impl<P: Parser, R: BufRead> Engine<P, R> {
 
 impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
     fn process_transactions(&mut self) -> Result<(), Box<dyn Error>> {
-        match self.parser.parse(Box::new(&mut self.reader)) {
-            Ok(transactions) => {
-                transactions.iter().for_each(|transaction| {
-                    let has_transaction = self.transactions.contains_key(&transaction.tx);
-                    let transaction_is_in_dispute = self.transactions_in_dispute.contains(&transaction.tx);
+        let Engine {
+            parser,
+            reader,
+            accounts,
+            transactions,
+            transactions_in_dispute,
+            closed_transactions,
+        } = self;
+
+        parser.parse(reader, |transaction| {
+                    let has_transaction = transactions.contains_key(&transaction.tx);
+                    let transaction_is_in_dispute = transactions_in_dispute.contains(&transaction.tx);
 
                     debug!("Processing transaction ID {} with type {}.", transaction.tx, transaction.tx_type);
 
-                    match transaction.tx_type {
+                    match &transaction.tx_type {
                         crate::transaction::TransactionType::Unknown => {
                             error!("Error processing transaction: Unknown transaction type.");
                         }
@@ -70,8 +77,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 error!("Error processing deposit: Amount is required for deposit transactions.");
                                 return;
                             };
-                            let mut account = self
-                                .accounts
+                            let mut account = accounts
                                 .get(&transaction.client)
                                 .cloned()
                                 .unwrap_or_else(|| Account::new(transaction.client));
@@ -79,8 +85,8 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 error!("Error processing deposit: {}", err);
                                 return;
                             }
-                            self.accounts.insert(transaction.client, account);
-                            self.transactions.entry(transaction.tx).or_insert(transaction.clone());
+                            accounts.insert(transaction.client, account);
+                            transactions.entry(transaction.tx).or_insert(transaction.clone());
                         }
                         crate::transaction::TransactionType::Withdrawal => {
                             if has_transaction {
@@ -94,8 +100,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                     return;
                                 }
                             };
-                            let mut account = self
-                                .accounts
+                            let mut account = accounts
                                 .get(&transaction.client)
                                 .cloned()
                                 .unwrap_or_else(|| Account::new(transaction.client));
@@ -103,8 +108,8 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 error!("Error processing withdrawal: {}", err);
                                 return;
                             }
-                            self.accounts.insert(transaction.client, account);
-                            self.transactions.entry(transaction.tx).or_insert(transaction.clone());
+                            accounts.insert(transaction.client, account);
+                            transactions.entry(transaction.tx).or_insert(transaction.clone());
                         }
 
                         // Values are not given on input amount field -> need to restore from transaction history
@@ -114,7 +119,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 return;
                             }
 
-                            if self.closed_transactions.contains(&transaction.tx) {
+                            if closed_transactions.contains(&transaction.tx) {
                                 error!("Error processing dispute: Transaction ID {} is closed.", transaction.tx);
                                 return;
                             }
@@ -124,7 +129,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 return;
                             }
 
-                            let Some(original) = self.transactions.get(&transaction.tx) else {
+                            let Some(original) = transactions.get(&transaction.tx) else {
                                 error!("Error processing dispute: Transaction ID {} does not exist.", transaction.tx);
                                 return;
                             };
@@ -140,7 +145,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 error!("Error processing dispute: Referenced deposit has no amount.");
                                 return;
                             };
-                            let Some(account) = self.accounts.get_mut(&transaction.client) else {
+                            let Some(account) = accounts.get_mut(&transaction.client) else {
                                 error!("Error processing dispute: Client account does not exist.");
                                 return;
                             };
@@ -148,7 +153,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 error!("Error processing dispute: {}", err);
                                 return;
                             }
-                            self.transactions_in_dispute.insert(transaction.tx);
+                            transactions_in_dispute.insert(transaction.tx);
                         }
                         crate::transaction::TransactionType::Resolve => {
                             if !has_transaction {
@@ -161,7 +166,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 return;
                             }
 
-                            let Some(original) = self.transactions.get(&transaction.tx) else {
+                            let Some(original) = transactions.get(&transaction.tx) else {
                                 error!("Error processing resolve: Transaction ID {} does not exist.", transaction.tx);
                                 return;
                             };
@@ -177,7 +182,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 error!("Error processing resolve: Referenced deposit has no amount.");
                                 return;
                             };
-                            let Some(account) = self.accounts.get_mut(&transaction.client) else {
+                            let Some(account) = accounts.get_mut(&transaction.client) else {
                                 error!("Error processing resolve: Client account does not exist.");
                                 return;
                             };
@@ -185,8 +190,8 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 error!("Error processing resolve: {}", err);
                                 return;
                             }
-                            self.transactions_in_dispute.remove(&transaction.tx);
-                            self.closed_transactions.insert(transaction.tx);
+                            transactions_in_dispute.remove(&transaction.tx);
+                            closed_transactions.insert(transaction.tx);
                         }
                         crate::transaction::TransactionType::Chargeback => {
                             if !has_transaction {
@@ -199,7 +204,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 return;
                             }
 
-                            let Some(original) = self.transactions.get(&transaction.tx) else {
+                            let Some(original) = transactions.get(&transaction.tx) else {
                                 error!("Error processing chargeback: Transaction ID {} does not exist.", transaction.tx);
                                 return;
                             };
@@ -216,7 +221,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 error!("Error processing chargeback: Referenced deposit has no amount.");
                                 return;
                             };
-                            let Some(account) = self.accounts.get_mut(&transaction.client) else {
+                            let Some(account) = accounts.get_mut(&transaction.client) else {
                                 error!("Error processing chargeback: Client account does not exist.");
                                 return;
                             };
@@ -224,16 +229,11 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 error!("Error processing chargeback: {}", err);
                                 return;
                             }
-                            self.transactions_in_dispute.remove(&original.tx);
-                            self.closed_transactions.insert(original.tx);
+                            transactions_in_dispute.remove(&original.tx);
+                            closed_transactions.insert(original.tx);
                         }
                     }
-                });
-            }
-            Err(err) => {
-                return Err(err);
-            }
-        };
+                })?;
         Ok(())
     }
 
