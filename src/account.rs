@@ -41,14 +41,14 @@ impl Account {
         let available = self
             .available
             .checked_add(amount)
-            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Available balance overflow."))?;
+            .ok_or_else(|| std::io::Error::other("Available balance overflow."))?;
         let total = self
             .total
             .checked_add(amount)
-            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Total balance overflow."))?;
+            .ok_or_else(|| std::io::Error::other("Total balance overflow."))?;
         self.available = available;
         self.total = total;
-        debug!("Deposit processed: {}", self.to_string());
+        debug!("Deposit processed: {}", self);
         Ok(())
     }
 
@@ -56,23 +56,20 @@ impl Account {
         self.ensure_operable(amount)?;
 
         if self.available < amount {
-            return Err(Box::new(std::io::Error::new(
-                ErrorKind::Other,
-                "Insufficient funds.",
-            )));
+            return Err(Box::new(std::io::Error::other("Insufficient funds.")));
         }
 
         let available = self
             .available
             .checked_sub(amount)
-            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Available balance underflow."))?;
+            .ok_or_else(|| std::io::Error::other("Available balance underflow."))?;
         let total = self
             .total
             .checked_sub(amount)
-            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Total balance underflow."))?;
+            .ok_or_else(|| std::io::Error::other("Total balance underflow."))?;
         self.available = available;
         self.total = total;
-        debug!("Withdrawal processed: {}", self.to_string());
+        debug!("Withdrawal processed: {}", self);
         Ok(())
     }
 
@@ -80,23 +77,20 @@ impl Account {
         self.ensure_operable(amount)?;
 
         if self.available < amount {
-            return Err(Box::new(std::io::Error::new(
-                ErrorKind::Other,
-                "Insufficient funds.",
-            )));
+            return Err(Box::new(std::io::Error::other("Insufficient funds.")));
         }
 
         let available = self
             .available
             .checked_sub(amount)
-            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Available balance underflow."))?;
+            .ok_or_else(|| std::io::Error::other("Available balance underflow."))?;
         let held = self
             .held
             .checked_add(amount)
-            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Held balance overflow."))?;
+            .ok_or_else(|| std::io::Error::other("Held balance overflow."))?;
         self.available = available;
         self.held = held;
-        debug!("Dispute processed: {}", self.to_string());
+        debug!("Dispute processed: {}", self);
         Ok(())
     }
 
@@ -104,23 +98,20 @@ impl Account {
         self.ensure_operable(amount)?;
 
         if self.held < amount {
-            return Err(Box::new(std::io::Error::new(
-                ErrorKind::Other,
-                "Insufficient funds.",
-            )));
+            return Err(Box::new(std::io::Error::other("Insufficient funds.")));
         }
 
         let held = self
             .held
             .checked_sub(amount)
-            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Held balance underflow."))?;
+            .ok_or_else(|| std::io::Error::other("Held balance underflow."))?;
         let available = self
             .available
             .checked_add(amount)
-            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Available balance overflow."))?;
+            .ok_or_else(|| std::io::Error::other("Available balance overflow."))?;
         self.held = held;
         self.available = available;
-        debug!("Resolve processed: {}", self.to_string());
+        debug!("Resolve processed: {}", self);
         Ok(())
     }
 
@@ -128,24 +119,21 @@ impl Account {
         self.ensure_operable(amount)?;
 
         if self.held < amount {
-            return Err(Box::new(std::io::Error::new(
-                ErrorKind::Other,
-                "Insufficient funds.",
-            )));
+            return Err(Box::new(std::io::Error::other("Insufficient funds.")));
         }
 
         let held = self
             .held
             .checked_sub(amount)
-            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Held balance underflow."))?;
+            .ok_or_else(|| std::io::Error::other("Held balance underflow."))?;
         let total = self
             .total
             .checked_sub(amount)
-            .ok_or_else(|| std::io::Error::new(ErrorKind::Other, "Total balance underflow."))?;
+            .ok_or_else(|| std::io::Error::other("Total balance underflow."))?;
         self.held = held;
         self.total = total;
         self.locked = true;
-        debug!("Chargeback processed: {}", self.to_string());
+        debug!("Chargeback processed: {}", self);
         Ok(())
     }
 
@@ -194,7 +182,7 @@ mod tests {
         assert_eq!(account.available, 0);
         assert_eq!(account.held, 0);
         assert_eq!(account.total, 0);
-        assert_eq!(account.locked, false);
+        assert!(!account.locked);
     }
 
     #[test]
@@ -241,7 +229,7 @@ mod tests {
         account.chargeback(20_000).unwrap(); // 20_000 units chargeback -> equivalent to 2.0 in float
         assert_eq!(account.held, 0);
         assert_eq!(account.total, 80_000); // 80_000 units -> equivalent to 8.0 in float
-        assert_eq!(account.locked, true);
+        assert!(account.locked);
     }
 
     #[test]

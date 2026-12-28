@@ -8,7 +8,7 @@ A Rust command-line application that processes deposit, withdrawal, dispute, res
 cargo run -- path/to/transactions.csv > accounts.csv
 ```
 
-The input CSV must have `type,client,tx,amount` columns. Dispute, resolve, and chargeback rows have an empty `amount`. Currency amounts support up to four decimal places; malformed rows and unsupported precision fail the input instead of producing partial output. Invalid transaction operations are reported to stderr and skipped.
+The input CSV must have `type,client,tx,amount` columns. Dispute, resolve, and chargeback rows have an empty `amount`. Currency amounts support up to four decimal places; malformed rows and unsupported precision fail the input. Unknown or invalid transaction operations are reported to stderr and skipped. Malformed CSV structure or amounts fail the input.
 
 ## Design
 

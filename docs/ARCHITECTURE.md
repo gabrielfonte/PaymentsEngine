@@ -20,7 +20,7 @@ Client IDs are `u16`, and transaction IDs are `u64`. Transaction IDs are unique 
 - Deposits and withdrawals require an amount and a previously unused transaction ID.
 - A transaction is recorded only after its account operation succeeds.
 - Disputes, resolves, and chargebacks must reference an existing deposit owned by the same client.
-- A transaction can enter dispute only once. Resolve and chargeback require an active dispute.
+- A transaction can enter dispute only once. A resolved or chargebacked deposit is terminal and cannot be disputed again.
 - A successful chargeback removes the disputed amount from total and locks the client account. No later balance operation is accepted for a locked account.
 - Failed transaction operations are reported to stderr and do not update account or dispute state.
 - Invalid CSV rows fail the input rather than allowing a partially processed file.

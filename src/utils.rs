@@ -63,7 +63,7 @@ where
 pub fn convert_int_to_float_string(int: &i64) -> String {
     let integer = int / 10_000;
     let decimal = (int % 10_000).abs();
-    let formatted = format!("{}.{}", integer, format!("{:.4}", decimal));
+    let formatted = format!("{}.{}", integer, format_args!("{decimal:.4}"));
     let trimmed = formatted
         .as_str()
         .trim_end_matches('0')
@@ -87,8 +87,8 @@ pub fn serialize_int_to_float_str<S>(int: &i64, serializer: S) -> Result<S::Ok, 
 where
     S: Serializer,
 {
-    let output = convert_int_to_float_string(&int);
-    serializer.serialize_str(&output.as_str())
+    let output = convert_int_to_float_string(int);
+    serializer.serialize_str(output.as_str())
 }
 
 pub fn serialize_optional_int_to_float_str<S>(
@@ -98,6 +98,6 @@ pub fn serialize_optional_int_to_float_str<S>(
 where
     S: Serializer,
 {
-    let output = convert_optional_int_to_float_string(&int);
-    serializer.serialize_str(&output.as_str())
+    let output = convert_optional_int_to_float_string(int);
+    serializer.serialize_str(output.as_str())
 }

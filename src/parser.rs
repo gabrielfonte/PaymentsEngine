@@ -14,7 +14,7 @@ pub struct CsvParser;
 impl Parser for CsvParser {
     fn parse<R: BufRead>(&self, reader: R) -> Result<Vec<Transaction>, Box<dyn Error>> {
         let mut csv_reader = ReaderBuilder::new()
-            .flexible(true)
+            .flexible(false)
             .trim(csv::Trim::All)
             .from_reader(reader);
 
@@ -69,7 +69,7 @@ mod tests {
         deposit, 1, 3, 2.0
         withdrawal, 1, 4, 1.5
         withdrawal, 2, 5, 3.0";
-        assert_eq!(CsvParser.parse(Cursor::new(sample_input)).is_ok(), true);
+        assert!(CsvParser.parse(Cursor::new(sample_input)).is_ok());
     }
 
     #[test]
@@ -80,7 +80,7 @@ mod tests {
         deposit, 1, 3,
         withdrawal, 1, 4,
         withdrawal, 2, 5";
-        assert_eq!(CsvParser.parse(Cursor::new(invalid_input)).is_err(), true);
+        assert!(CsvParser.parse(Cursor::new(invalid_input)).is_err());
     }
 
     #[test]
@@ -163,8 +163,15 @@ mod tests {
     }
 
     #[test]
+    fn parse_accepts_unknown_transaction_for_engine_to_skip() {
+        let input = "type,client,tx,amount\nunknown,1,1,1.0";
+        let transactions = CsvParser.parse(Cursor::new(input)).unwrap();
+        assert_eq!(transactions[0].tx_type, TransactionType::Unknown);
+    }
+
+    #[test]
     fn unparse_accounts_to_csv_returns_ok() {
-        let accounts = vec![
+        let accounts = [
             Account {
                 client: 1,
                 available: 15_000,
@@ -181,12 +188,12 @@ mod tests {
             },
         ];
         let mut output = Vec::new();
-        assert_eq!(CsvParser.unparse(&mut output, &accounts[..]).is_ok(), true);
+        assert!(CsvParser.unparse(&mut output, &accounts[..]).is_ok());
     }
 
     #[test]
     fn unparse_accounts_to_csv_returns_expected_csv() {
-        let accounts = vec![
+        let accounts = [
             Account {
                 client: 1,
                 available: 15_000, // value is 15_000 but representation is 1.5 in float

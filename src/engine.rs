@@ -23,6 +23,7 @@ pub struct Engine<P: Parser, R: BufRead> {
     accounts: HashMap<u16, Account>,
     transactions: HashMap<u64, Transaction>,
     transactions_in_dispute: HashSet<u64>,
+    closed_transactions: HashSet<u64>,
 }
 
 impl<P: Parser, R: BufRead> Engine<P, R> {
@@ -38,6 +39,7 @@ impl<P: Parser, R: BufRead> Engine<P, R> {
             accounts,
             transactions,
             transactions_in_dispute: HashSet::new(),
+            closed_transactions: HashSet::new(),
         }
     }
 }
@@ -50,9 +52,12 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                     let has_transaction = self.transactions.contains_key(&transaction.tx);
                     let transaction_is_in_dispute = self.transactions_in_dispute.contains(&transaction.tx);
 
-                    debug!("Processing transaction ID {} with type {}.", transaction.tx, transaction.tx_type.to_string());
+                    debug!("Processing transaction ID {} with type {}.", transaction.tx, transaction.tx_type);
 
                     match transaction.tx_type {
+                        crate::transaction::TransactionType::Unknown => {
+                            error!("Error processing transaction: Unknown transaction type.");
+                        }
                         // Values are given on input amount field
                         crate::transaction::TransactionType::Deposit => {
                             if has_transaction {
@@ -106,6 +111,11 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                         crate::transaction::TransactionType::Dispute => {
                             if !has_transaction {
                                 error!("Error processing dispute: Transaction ID {} does not exist.", transaction.tx);
+                                return;
+                            }
+
+                            if self.closed_transactions.contains(&transaction.tx) {
+                                error!("Error processing dispute: Transaction ID {} is closed.", transaction.tx);
                                 return;
                             }
 
@@ -176,6 +186,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 return;
                             }
                             self.transactions_in_dispute.remove(&transaction.tx);
+                            self.closed_transactions.insert(transaction.tx);
                         }
                         crate::transaction::TransactionType::Chargeback => {
                             if !has_transaction {
@@ -214,6 +225,7 @@ impl<P: Parser, R: BufRead> Transactional for Engine<P, R> {
                                 return;
                             }
                             self.transactions_in_dispute.remove(&original.tx);
+                            self.closed_transactions.insert(original.tx);
                         }
                     }
                 });
@@ -342,7 +354,7 @@ mod tests {
         assert_eq!(account.available, 0); // Expected to remain the same
         assert_eq!(account.held, 0); // Expected to decrease held
         assert_eq!(account.total, 0); // Expected to decrease total
-        assert_eq!(account.locked, true); // Expected to lock the account
+        assert!(account.locked); // Expected to lock the account
     }
 
     #[test]
@@ -591,6 +603,45 @@ mod tests {
         assert_eq!(account.available, 50_000); // Expected to keep the same
         assert_eq!(account.held, 0); // Expected to keep the same
         assert_eq!(account.total, 50_000); // Expected to keep the same
+    }
+
+    #[test]
+    fn resolved_transaction_cannot_be_disputed_again() {
+        let mut engine = Engine::new(
+            CsvParser,
+            std::io::Cursor::new(
+                "type, client, tx, amount
+                deposit, 1, 1, 5.0
+                dispute, 1, 1,
+                resolve, 1, 1,
+                dispute, 1, 1,",
+            ),
+            HashMap::new(),
+            HashMap::new(),
+        );
+        engine.process_transactions().unwrap();
+        let account = engine.accounts.get(&1).unwrap();
+        assert_eq!(account.available, 50_000);
+        assert_eq!(account.held, 0);
+        assert_eq!(account.total, 50_000);
+    }
+
+    #[test]
+    fn unknown_transaction_is_skipped() {
+        let mut engine = Engine::new(
+            CsvParser,
+            std::io::Cursor::new(
+                "type, client, tx, amount
+                deposit, 1, 1, 5.0
+                unknown, 1, 2, 1.0",
+            ),
+            HashMap::new(),
+            HashMap::new(),
+        );
+        engine.process_transactions().unwrap();
+        let account = engine.accounts.get(&1).unwrap();
+        assert_eq!(account.available, 50_000);
+        assert_eq!(account.total, 50_000);
     }
 
     // OUTPUT

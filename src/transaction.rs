@@ -13,6 +13,8 @@ pub enum TransactionType {
     Resolve,
     #[serde(alias = "chargeback")]
     Chargeback,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -49,6 +51,7 @@ impl Display for TransactionType {
                 TransactionType::Chargeback => {
                     "chargeback"
                 }
+                TransactionType::Unknown => "unknown",
             }
         )
     }
